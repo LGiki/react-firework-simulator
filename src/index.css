@@ -1,13 +1,8 @@
-/* Demo app reset */
 html,
 body {
   height: 100%;
   margin: 0;
   padding: 0;
-}
-
-html {
-  background-color: #000;
 }
 
 body {
