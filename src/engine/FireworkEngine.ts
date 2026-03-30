@@ -27,6 +27,19 @@ export type QualityLevel = '1' | '2' | '3';
 export type SkyLightingLevel = '0' | '1' | '2';
 export type ShellName = typeof shellNames[number];
 
+export interface LaunchEntry {
+  /** Shell type to launch. */
+  shell: ShellName;
+  /** Shell size (same scale as EngineConfig.size). If omitted, uses config.size. */
+  size?: number;
+  /** Normalized horizontal position (0–1). If omitted, random. */
+  x?: number;
+  /** Normalized launch height (0–1). If omitted, random. */
+  y?: number;
+  /** Delay in ms before the next launch. If omitted, uses a default based on shell star life. */
+  delay?: number;
+}
+
 export interface EngineConfig {
   quality: QualityLevel;
   shell: ShellName;
@@ -36,6 +49,8 @@ export interface EngineConfig {
   skyLighting: SkyLightingLevel;
   longExposure: boolean;
   scaleFactor: number;
+  /** Background color in hex format (e.g. '#000000', '#1a1a2e'). Default: '#000000'. Works best with dark colors. */
+  backgroundColor: string;
 }
 
 export class FireworkEngine {
@@ -59,10 +74,13 @@ export class FireworkEngine {
   private seqSmallBarrageLastCalled = Date.now();
   private seqSmallBarrageCooldown = 15000;
   private pendingTimeouts: Set<ReturnType<typeof setTimeout>> = new Set();
+  private launchSequence: LaunchEntry[] = [];
+  private launchSequenceIndex = 0;
 
   // Sky color state
   private currentSkyColor = { r: 0, g: 0, b: 0 };
   private targetSkyColor = { r: 0, g: 0, b: 0 };
+  private parsedBgColor = { r: 0, g: 0, b: 0 };
 
   private static defaultConfig(): EngineConfig {
     return {
@@ -74,6 +92,7 @@ export class FireworkEngine {
       skyLighting: String(SKY_LIGHT_NORMAL) as SkyLightingLevel,
       longExposure: false,
       scaleFactor: getDefaultScaleFactor(),
+      backgroundColor: '#000000',
     };
   }
 
@@ -81,6 +100,24 @@ export class FireworkEngine {
     this.config = { ...FireworkEngine.defaultConfig(), ...config };
     this.quality = +this.config.quality;
     setQuality(this.quality);
+    this.parsedBgColor = FireworkEngine.parseHexColor(this.config.backgroundColor);
+    this.currentSkyColor = { ...this.parsedBgColor };
+  }
+
+  private static parseHexColor(hex: string): { r: number; g: number; b: number } {
+    const match6 = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    if (match6) {
+      return { r: parseInt(match6[1], 16), g: parseInt(match6[2], 16), b: parseInt(match6[3], 16) };
+    }
+    const match3 = /^#?([a-f\d])([a-f\d])([a-f\d])$/i.exec(hex);
+    if (match3) {
+      return {
+        r: parseInt(match3[1] + match3[1], 16),
+        g: parseInt(match3[2] + match3[2], 16),
+        b: parseInt(match3[3] + match3[3], 16),
+      };
+    }
+    return { r: 0, g: 0, b: 0 };
   }
 
   init(
@@ -137,6 +174,11 @@ export class FireworkEngine {
     this.paused = paused;
   }
 
+  setLaunchSequence(sequence: LaunchEntry[]) {
+    this.launchSequence = sequence;
+    this.launchSequenceIndex = 0;
+  }
+
   setSoundEnabled(enabled: boolean) {
     soundManager.canPlaySound = enabled && this.isRunning();
     if (enabled && this.isRunning()) {
@@ -154,8 +196,10 @@ export class FireworkEngine {
     this.quality = +this.config.quality;
     setQuality(this.quality);
 
+    this.parsedBgColor = FireworkEngine.parseHexColor(this.config.backgroundColor);
+
     if (+this.config.skyLighting === SKY_LIGHT_NONE && this.canvasContainerEl) {
-      this.canvasContainerEl.style.backgroundColor = '#000';
+      this.canvasContainerEl.style.backgroundColor = this.config.backgroundColor;
     }
 
     Spark.drawWidth = this.quality === QUALITY_HIGH ? 0.75 : 1;
@@ -266,6 +310,31 @@ export class FireworkEngine {
   }
 
   // Sequences
+  private seqFromLaunchSequence(): number {
+    const entry = this.launchSequence[this.launchSequenceIndex];
+    this.launchSequenceIndex = (this.launchSequenceIndex + 1) % this.launchSequence.length;
+
+    const size = entry.size ?? +this.config.size;
+    const shellConfig = shellTypes[entry.shell]
+      ? shellTypes[entry.shell](size)
+      : shellTypes['Random'](size);
+    const shell = new Shell(shellConfig);
+
+    const x = entry.x != null
+      ? this.fitShellPositionInBoundsH(entry.x)
+      : this.getRandomShellPositionH();
+    const y = entry.y != null
+      ? this.fitShellPositionInBoundsV(entry.y)
+      : this.getRandomShellPositionV();
+
+    shell.launch(x, y, this.stageW, this.stageH);
+
+    if (entry.delay != null) return entry.delay;
+    let extraDelay = shell.starLife;
+    if (shell.fallingLeaves) extraDelay = 4600;
+    return 900 + Math.random() * 600 + extraDelay;
+  }
+
   private seqRandomShell(): number {
     const size = this.getRandomShellSize();
     const shell = new Shell(this.shellFromConfig(size.size));
@@ -404,6 +473,11 @@ export class FireworkEngine {
   }
 
   private startSequence(): number {
+    // Custom launch sequence takes priority
+    if (this.launchSequence.length > 0) {
+      return this.seqFromLaunchSequence();
+    }
+
     if (this.isFirstSeq) {
       this.isFirstSeq = false;
       if (IS_HEADER) {
@@ -666,25 +740,25 @@ export class FireworkEngine {
     const maxSkySaturation = this.skyLightingSelector() * 15;
     const maxStarCount = 500;
     let totalStarCount = 0;
-    this.targetSkyColor.r = 0;
-    this.targetSkyColor.g = 0;
-    this.targetSkyColor.b = 0;
+    let starR = 0;
+    let starG = 0;
+    let starB = 0;
 
     for (let ci = 0; ci < COLOR_CODES.length; ci++) {
       const color = COLOR_CODES[ci];
       const tuple = COLOR_TUPLES[color];
       const count = Star.active[color].length;
       totalStarCount += count;
-      this.targetSkyColor.r += tuple.r * count;
-      this.targetSkyColor.g += tuple.g * count;
-      this.targetSkyColor.b += tuple.b * count;
+      starR += tuple.r * count;
+      starG += tuple.g * count;
+      starB += tuple.b * count;
     }
 
     const intensity = Math.pow(Math.min(1, totalStarCount / maxStarCount), 0.3);
-    const maxColorComponent = Math.max(1, this.targetSkyColor.r, this.targetSkyColor.g, this.targetSkyColor.b);
-    this.targetSkyColor.r = (this.targetSkyColor.r / maxColorComponent) * maxSkySaturation * intensity;
-    this.targetSkyColor.g = (this.targetSkyColor.g / maxColorComponent) * maxSkySaturation * intensity;
-    this.targetSkyColor.b = (this.targetSkyColor.b / maxColorComponent) * maxSkySaturation * intensity;
+    const maxColorComponent = Math.max(1, starR, starG, starB);
+    this.targetSkyColor.r = this.parsedBgColor.r + (starR / maxColorComponent) * maxSkySaturation * intensity;
+    this.targetSkyColor.g = this.parsedBgColor.g + (starG / maxColorComponent) * maxSkySaturation * intensity;
+    this.targetSkyColor.b = this.parsedBgColor.b + (starB / maxColorComponent) * maxSkySaturation * intensity;
 
     const colorChange = 10;
     this.currentSkyColor.r += ((this.targetSkyColor.r - this.currentSkyColor.r) / colorChange) * speed;

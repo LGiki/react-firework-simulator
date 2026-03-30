@@ -1,6 +1,6 @@
 import { useRef, useEffect } from 'react';
 import { FireworkEngine, soundManager } from '../engine';
-import type { EngineConfig } from '../engine';
+import type { EngineConfig, LaunchEntry } from '../engine';
 import '../firework.css';
 
 export interface FireworkSimulatorProps {
@@ -14,6 +14,12 @@ export interface FireworkSimulatorProps {
   paused?: boolean;
   /** Whether sound is enabled. Default: false. */
   soundEnabled?: boolean;
+  /**
+   * Custom launch sequence. When provided, shells are launched in this order
+   * (cycling back to the start after the last entry) instead of randomly.
+   * Pass an empty array or omit to use the default random mode.
+   */
+  launchSequence?: LaunchEntry[];
   /** Called once the engine is initialized, providing the engine instance for programmatic control. */
   onReady?: (engine: FireworkEngine) => void;
 }
@@ -24,6 +30,7 @@ export function FireworkSimulator({
   style,
   paused = false,
   soundEnabled = false,
+  launchSequence,
   onReady,
 }: FireworkSimulatorProps = {}) {
   const trailsCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -90,10 +97,18 @@ export function FireworkSimulator({
     engineRef.current?.setSoundEnabled(soundEnabled);
   }, [soundEnabled]);
 
+  // Sync launch sequence to engine
+  useEffect(() => {
+    engineRef.current?.setLaunchSequence(launchSequence ?? []);
+  }, [launchSequence]);
+
   const rootClassName = ['fw-container', className].filter(Boolean).join(' ');
+  const rootStyle = config?.backgroundColor
+    ? { backgroundColor: config.backgroundColor, ...style }
+    : style;
 
   return (
-    <div className={rootClassName} style={style}>
+    <div className={rootClassName} style={rootStyle}>
       <div className="fw-stage-container" ref={stageContainerRef}>
         <div className="fw-canvas-container" ref={canvasContainerRef}>
           <canvas ref={trailsCanvasRef} />

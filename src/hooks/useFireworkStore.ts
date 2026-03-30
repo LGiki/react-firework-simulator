@@ -26,6 +26,7 @@ function getInitialConfig(): EngineConfig {
     skyLighting: String(SKY_LIGHT_NORMAL) as SkyLightingLevel,
     longExposure: false,
     scaleFactor: getDefaultScaleFactor(),
+    backgroundColor: '#000000',
   };
 }
 

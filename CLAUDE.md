@@ -12,7 +12,7 @@ A firework simulator React component library built with React, TypeScript, Vite,
 
 ## Library Entry Point
 
-`src/index.ts` — Exports `FireworkSimulator` component, `useFireworkStore` hook, `FireworkEngine` class, `soundManager`, `shellNames`, quality/sky-lighting constants, device detection flags, and associated types (`FireworkSimulatorProps`, `AppState`, `EngineConfig`, `QualityLevel`, `SkyLightingLevel`, `ShellName`).
+`src/index.ts` — Exports `FireworkSimulator` component, `useFireworkStore` hook, `FireworkEngine` class, `soundManager`, `shellNames`, quality/sky-lighting constants, device detection flags, and associated types (`FireworkSimulatorProps`, `AppState`, `EngineConfig`, `LaunchEntry`, `QualityLevel`, `SkyLightingLevel`, `ShellName`).
 
 ## Architecture
 
@@ -20,7 +20,7 @@ The library separates the imperative canvas rendering engine from the React UI l
 
 ### `src/engine/` — Pure TypeScript simulation engine (no React dependency)
 
-- **`FireworkEngine.ts`** — Main orchestrator: animation loop, physics updates, canvas rendering, shell sequencing, sky coloring. Exposes `init()`, `destroy()`, `setConfig()`, `setPaused()`, `setMenuOpen()`, `setSoundEnabled()`.
+- **`FireworkEngine.ts`** — Main orchestrator: animation loop, physics updates, canvas rendering, shell sequencing, sky coloring. Exposes `init()`, `destroy()`, `setConfig()`, `setPaused()`, `setSoundEnabled()`, `setLaunchSequence()`. Supports configurable background color via `EngineConfig.backgroundColor` (hex string, default `'#000000'`), used as the base for sky lighting calculations.
 - **`Stage.ts`** — Lightweight canvas wrapper. Handles canvas sizing (with DPR), pointer events (mouse + touch), and the `requestAnimationFrame` ticker loop.
 - **`particles.ts`** — Object-pooled particle systems: `Star`, `Spark`, `BurstFlash`. Each uses color-keyed collections for batch rendering.
 - **`shells.ts`** — All 12 shell type factories plus the `Shell` class with `launch()` and `burst()` methods.
@@ -31,7 +31,7 @@ The library separates the imperative canvas rendering engine from the React UI l
 
 ### `src/components/` — React UI layer
 
-- **`FireworkSimulator.tsx`** — Controlled component with `FireworkSimulatorProps` (config, className, style, paused, soundEnabled, onReady). Creates the engine in a `useEffect`, wires dual canvas refs (trails + main), syncs props to engine via effects.
+- **`FireworkSimulator.tsx`** — Controlled component with `FireworkSimulatorProps` (config, className, style, paused, soundEnabled, launchSequence, onReady). Creates the engine in a `useEffect`, wires dual canvas refs (trails + main), syncs props to engine via effects. Applies `config.backgroundColor` to the root container style.
 
 ### `src/hooks/`
 

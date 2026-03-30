@@ -1,5 +1,5 @@
 export { FireworkEngine } from './FireworkEngine';
-export type { EngineConfig, QualityLevel, SkyLightingLevel, ShellName } from './FireworkEngine';
+export type { EngineConfig, LaunchEntry, QualityLevel, SkyLightingLevel, ShellName } from './FireworkEngine';
 export { soundManager } from './sound';
 export { shellNames } from './shells';
 export {

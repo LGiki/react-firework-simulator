@@ -8,7 +8,7 @@ export type { AppState } from './hooks/useFireworkStore';
 
 // Engine
 export { FireworkEngine } from './engine/FireworkEngine';
-export type { EngineConfig, QualityLevel, SkyLightingLevel, ShellName } from './engine/FireworkEngine';
+export type { EngineConfig, LaunchEntry, QualityLevel, SkyLightingLevel, ShellName } from './engine/FireworkEngine';
 export { soundManager } from './engine/sound';
 export { shellNames } from './engine/shells';
 

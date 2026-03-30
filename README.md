@@ -55,6 +55,17 @@ That's it -- a full-screen firework show with auto-launching sequences and inter
 />
 ```
 
+### Custom background color
+
+```tsx
+<FireworkSimulator
+  config={{ backgroundColor: '#1a1a2e' }}
+  style={{ width: '100vw', height: '100vh' }}
+/>
+```
+
+> **Note:** Works best with dark colors. The renderer uses `mix-blend-mode: lighten`, so very bright backgrounds will make dimmer particles invisible.
+
 ### With sound enabled
 
 ```tsx
@@ -99,6 +110,7 @@ function App() {
 | `style` | `React.CSSProperties` | `undefined` | Inline styles for the root container. **You must provide dimensions** (width/height) since the component fills its container. |
 | `paused` | `boolean` | `false` | Pause the simulation. |
 | `soundEnabled` | `boolean` | `false` | Enable sound effects (launch whooshes, burst explosions, crackles). |
+| `launchSequence` | `LaunchEntry[]` | `undefined` | Custom launch sequence. Shells fire in order, cycling after the last entry. Omit for random mode. |
 | `onReady` | `(engine: FireworkEngine) => void` | `undefined` | Callback fired when the engine is initialized. Use this to store a reference for programmatic control. |
 
 ## Engine Configuration
@@ -107,15 +119,69 @@ The `EngineConfig` interface controls the simulation behavior. Pass any subset a
 
 ```ts
 interface EngineConfig {
-  quality: string;       // '1' (Low), '2' (Normal), '3' (High)
-  shell: string;         // Shell type name (see Shell Types below)
-  size: string;          // Shell size: '0'-'5' (maps to 3"-16")
-  autoLaunch: boolean;   // Auto-fire sequences
-  finale: boolean;       // Intense rapid-fire mode (requires autoLaunch)
-  skyLighting: string;   // '0' (None), '1' (Dim), '2' (Normal)
-  longExposure: boolean; // Camera long-exposure effect
-  scaleFactor: number;   // Zoom level: 0.5 - 2.0
+  quality: string;         // '1' (Low), '2' (Normal), '3' (High)
+  shell: string;           // Shell type name (see Shell Types below)
+  size: string;            // Shell size: '0'-'5' (maps to 3"-16")
+  autoLaunch: boolean;     // Auto-fire sequences
+  finale: boolean;         // Intense rapid-fire mode (requires autoLaunch)
+  skyLighting: string;     // '0' (None), '1' (Dim), '2' (Normal)
+  longExposure: boolean;   // Camera long-exposure effect
+  scaleFactor: number;     // Zoom level: 0.5 - 2.0
+  backgroundColor: string; // Hex color for background (default: '#000000')
 }
+```
+
+### Launch Sequence
+
+The `launchSequence` prop accepts an array of `LaunchEntry` objects. When provided, the engine fires shells in the specified order, cycling back to the beginning after the last entry. Omit or pass `undefined` to use the default random mode.
+
+```ts
+interface LaunchEntry {
+  shell: ShellName;  // Shell type to launch (required)
+  size?: number;     // Shell size, same scale as EngineConfig.size (default: config.size)
+  x?: number;        // Horizontal position, 0-1 (default: random)
+  y?: number;        // Launch height, 0-1 (default: random)
+  delay?: number;    // Delay in ms before next launch (default: based on shell star life)
+}
+```
+
+**Example -- a choreographed show:**
+
+```tsx
+<FireworkSimulator
+  launchSequence={[
+    { shell: 'Crysanthemum', x: 0.5, size: 4 },
+    { shell: 'Ring', x: 0.3, delay: 1500 },
+    { shell: 'Ring', x: 0.7, delay: 1500 },
+    { shell: 'Palm', x: 0.5, size: 3 },
+    { shell: 'Willow', x: 0.5, delay: 3000 },
+  ]}
+  style={{ width: '100vw', height: '100vh' }}
+/>
+```
+
+**Example -- only Crysanthemum and Palm, alternating:**
+
+```tsx
+<FireworkSimulator
+  launchSequence={[
+    { shell: 'Crysanthemum' },
+    { shell: 'Palm' },
+  ]}
+  style={{ width: '100vw', height: '100vh' }}
+/>
+```
+
+The launch sequence can also be set programmatically via the engine:
+
+```ts
+engine.setLaunchSequence([
+  { shell: 'Ring', x: 0.5, delay: 1000 },
+  { shell: 'Strobe', x: 0.5, delay: 1000 },
+]);
+
+// Clear the sequence to return to random mode
+engine.setLaunchSequence([]);
 ```
 
 ### Shell Types
@@ -155,6 +221,7 @@ The `FireworkEngine` class provides programmatic control over the simulation. Ob
 | `setConfig` | `(config: Partial<EngineConfig>) => void` | Update engine configuration at runtime. |
 | `setPaused` | `(paused: boolean) => void` | Pause or resume the simulation. |
 | `setSoundEnabled` | `(enabled: boolean) => void` | Enable or disable sound effects. |
+| `setLaunchSequence` | `(sequence: LaunchEntry[]) => void` | Set a custom launch sequence. Pass an empty array to return to random mode. |
 | `handleResize` | `() => void` | Recalculate canvas dimensions. Called automatically on window resize. |
 | `launchShellFromConfig` | `(event?: { x: number; y: number }) => void` | Launch a single firework. Pass canvas-relative coordinates to target a position, or omit for a random location. |
 | `destroy` | `() => void` | Clean up all resources (animation frames, event listeners, particle pools). Called automatically on component unmount. |
@@ -254,16 +321,13 @@ The component fills its container. You **must** provide dimensions via `style` o
 All internal elements use the `fw-` prefix. Override them with higher-specificity selectors:
 
 ```css
-/* Custom background color */
-.my-app .fw-container {
-  background-color: #001;
-}
-
 /* Remove stage border */
 .my-app .fw-stage-container {
   border: none;
 }
 ```
+
+To change the background color, use `config.backgroundColor` rather than CSS overrides -- this ensures the sky lighting effect uses the correct base color.
 
 ### CSS Class Reference
 
